@@ -1,10 +1,18 @@
 const Meta = imports.gi.Meta;
 const Gio  = imports.gi.Gio;
 const GLib = imports.gi.GLib;
+const Settings = imports.ui.settings;
 
 let dedicated, names, conns, ids, gsettings, baseNames, scheduled, pend;
+let settings, sobj, blPatterns = [];
 
-function init() {}
+function init(metadata) {
+    sobj = {};
+    settings = new Settings.ExtensionSettings(sobj, metadata.uuid);
+    settings.bindProperty(Settings.BindingDirection.IN, 'blacklist-patterns', 'patterns',
+                          _parsePatterns, null);
+    _parsePatterns();
+}
 
 function enable() {
     dedicated = new Map(); names = new Map(); conns = new Map();
@@ -28,6 +36,14 @@ function disable() {
         try { GLib.source_remove(p.id); } catch (e) {}
     pend.clear(); dedicated.clear(); names.clear();
     gsettings.reset('workspace-names'); gsettings = null;
+    try { settings.finalize(); } catch (e) {} settings = null;
+}
+
+function _parsePatterns() {
+    blPatterns = (sobj.patterns || '').toLowerCase()
+        .split('\n').map(s => s.trim())
+        .filter(s => s && s[0] !== '#');
+    if (gsettings) _sched();   // re-evaluate open windows when the list changes
 }
 
 function _restore(actors) { // FIX 1: rebuild dedicated map from names after a restart
@@ -36,7 +52,7 @@ function _restore(actors) { // FIX 1: rebuild dedicated map from names after a r
         const ws = global.screen.get_workspace_by_index(i), nm = baseNames[i];
         const hit = nm && actors.find(a => {
             const w = a.meta_window;
-            return _isFull(w) && !dedicated.has(w) &&
+            return _isFull(w) && !dedicated.has(w) && !_blacklisted(w) &&
                    (w.get_wm_class() === nm || w.get_title() === nm);
         });
         if (hit) { names.set(ws, nm); dedicated.set(hit.meta_window, { ws: ws, name: nm }); }
@@ -54,7 +70,7 @@ function _flush() {
         if (w.get_compositor_priv && !w.get_compositor_priv()) {
             _unpend(w); dedicated.delete(w); names.delete(rec.ws); _dropWs(rec.ws); continue;
         }
-        if (!_isFull(w)) _pend(w, 'release');
+        if (!_isFull(w) || _blacklisted(w)) _pend(w, 'release');
     }
     for (const [w, rec] of Array.from(dedicated)) {
         if (w.is_on_all_workspaces()) continue;
@@ -63,7 +79,7 @@ function _flush() {
     for (const a of global.get_window_actors()) {
         const w = a.meta_window;
         if (dedicated.has(w)) continue;
-        if (conns.has(w) && _isFull(w)) _pend(w, 'claim');
+        if (conns.has(w) && _isFull(w) && !_blacklisted(w)) _pend(w, 'claim');
         else { const ws = w.get_workspace(); if (ws && names.has(ws)) _evict(ws, null); }
     }
     _pushNames();
@@ -92,7 +108,7 @@ function _track(w) {
         if (rec) { dedicated.delete(w); names.delete(rec.ws); _dropWs(rec.ws, true); } // delayed teardown
         _sched();
     }));
-    if (_isFull(w)) _sched();
+    if (_isFull(w) && !_blacklisted(w)) _sched();
 }
 
 function _geom(w) {
@@ -107,6 +123,14 @@ function _isFull(w) {
     const r = _geom(w);
     return r.x <= m.x && r.y <= m.y &&
            r.x + r.width >= m.x + m.width && r.y + r.height >= m.y + m.height;
+}
+
+function _blacklisted(w) {
+    if (!blPatterns.length) return false;
+    const cls = (w.get_wm_class() || '').toLowerCase();
+    const title = (w.get_title() || '').toLowerCase();
+    // substring match on wm_class, exact match on window title
+    return blPatterns.some(p => cls.indexOf(p) !== -1 || title === p);
 }
 
 function _regular(avoid) {
@@ -127,6 +151,7 @@ function _dropWs(ws, later) {
 }
 
 function _claim(w) {
+    if (_blacklisted(w)) return;
     _unpend(w);
     const name = w.get_wm_class() || w.get_title() || 'fullscreen';
     const stored = gsettings.get_strv('workspace-names'); // FIX 2: reuse an existing workspace
@@ -169,7 +194,7 @@ function _pend(w, kind) { // defer a transition until the native animation settl
     if (pend.has(w)) return;      // one pending transition per window
     const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
         pend.delete(w);
-        if (kind === 'claim' && conns.has(w) && _isFull(w) && !dedicated.has(w)) _claim(w);
+        if (kind === 'claim' && conns.has(w) && _isFull(w) && !_blacklisted(w) && !dedicated.has(w)) _claim(w);
         else if (kind === 'release' && dedicated.has(w) && !_isFull(w)) _release(w);
         return GLib.SOURCE_REMOVE;
     });

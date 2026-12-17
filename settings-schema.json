@@ -1,0 +1,13 @@
+{
+    "bl-header": {
+        "type": "header",
+        "description": "Fullscreen blacklist"
+    },
+    "blacklist-patterns": {
+        "type": "textview",
+        "description": "One pattern per line: WMClass or Title",
+        "tooltip": "Lines starting with # are ignored",
+        "height": 150,
+        "default": ""
+    }
+}
