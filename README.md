@@ -19,5 +19,7 @@ Credits to [mttbernardini/fullscreen-to-workspace](https://github.com/mttbernard
 
 
 >[My old version of this extension](https://github.com/Ao1Pointblank/fullscreen-to-workspace)
+
 >Made with Proton's Lumo AI
+
 >I am forcing it to be under 200 lines, as a personal challenge. (feature creep is killing this challenge)
