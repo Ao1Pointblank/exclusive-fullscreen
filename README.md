@@ -4,11 +4,14 @@ Each fullscreen app automatically gets its own exclusive workspace.
 
 What It Does
 
-  - Fullscreen any app:         Creates a new workspace named after that program and moves the window there
-  - Exit fullscreen:            Moves the window to the last workspace in your list with its original size, and deletes the generated workspace
+  - Fullscreen any app:         Creates a new workspace named after that program and moves the window there.
+  - Exit fullscreen:            Moves the window to the last workspace in your list with its original size, and deletes the generated workspace.
   - Multiple fullscreen apps:   Each gets its own dedicated workspace (they never share)
-  - Other windows stay put:     Regular windows are never pulled into fullscreen-only workspaces
-  - Blacklist:                  Match window classes or titles from a list in extension settings, and prevent them from getting an exclusive workspace
+  - Other windows stay put:     Regular windows are never pulled into fullscreen-only workspaces.
+  - Blacklist:                  Match window classes or titles from a list in extension settings, and prevent them from getting an exclusive workspace.   
+                                (I use this for normcap, an OCR tool which displays over the full screen) 
+  - Whitelist:                  Matched window classes or titles from this list will be capable of "invading" exclusive workspaces containing fullscreen windows.   
+                                (useful for interactive screenshot applications)
 
 Requirements
 
