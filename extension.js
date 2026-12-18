@@ -3,16 +3,13 @@ const Gio  = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const Settings = imports.ui.settings;
 
-let dedicated, names, conns, ids, gsettings, baseNames, scheduled, pend;
-let settings, sobj, blPatterns = [], wlPatterns = [];
+let dedicated, names, conns, ids, gsettings, baseNames, scheduled, pend, settings, sobj, blPatterns = [], wlPatterns = [];
 
 function init(metadata) {
     sobj = {};
     settings = new Settings.ExtensionSettings(sobj, metadata.uuid);
-    settings.bindProperty(Settings.BindingDirection.IN, 'blacklist-patterns', 'patterns',
-                          _parsePatterns, null);
-    settings.bindProperty(Settings.BindingDirection.IN, 'whitelist-patterns', 'wl',
-                          _parsePatterns, null);
+    settings.bindProperty(Settings.BindingDirection.IN, 'blacklist-patterns', 'patterns', _parsePatterns, null);
+    settings.bindProperty(Settings.BindingDirection.IN, 'whitelist-patterns', 'wl', _parsePatterns, null);
     _parsePatterns();
 }
 
@@ -31,20 +28,16 @@ function enable() {
 
 function disable() {
     ids.forEach(id => global.screen.disconnect(id)); ids = [];
-    for (const [w, list] of conns)
-        list.forEach(id => { try { w.disconnect(id); } catch (e) {} });
+    for (const [w, list] of conns) list.forEach(id => { try { w.disconnect(id); } catch (e) {} });
     conns.clear();
-    for (const [, p] of pend)
-        try { GLib.source_remove(p.id); } catch (e) {}
+    for (const [, p] of pend) try { GLib.source_remove(p.id); } catch (e) {}
     pend.clear(); dedicated.clear(); names.clear();
     gsettings.reset('workspace-names'); gsettings = null;
     try { settings.finalize(); } catch (e) {} settings = null;
 }
 
 function _parsePatterns() {
-    const parse = txt => (txt || '').toLowerCase()
-        .split('\n').map(s => s.trim())
-        .filter(s => s && s[0] !== '#');
+    const parse = txt => (txt || '').toLowerCase().split('\n').map(s => s.trim()).filter(s => s && s[0] !== '#');
     blPatterns = parse(sobj.patterns);
     wlPatterns = parse(sobj.wl);
     if (gsettings) _sched();   // re-evaluate open windows when either list changes
@@ -54,11 +47,8 @@ function _restore(actors) { // FIX 1: rebuild dedicated map from names after a r
     const n = global.screen.get_n_workspaces();
     for (let i = 0; i < n; i++) {
         const ws = global.screen.get_workspace_by_index(i), nm = baseNames[i];
-        const hit = nm && actors.find(a => {
-            const w = a.meta_window;
-            return _isFull(w) && !dedicated.has(w) && !_blacklisted(w) &&
-                   (w.get_wm_class() === nm || w.get_title() === nm);
-        });
+        const hit = nm && actors.find(a => { const w = a.meta_window;
+            return _isFull(w) && !dedicated.has(w) && !_blacklisted(w) && (w.get_wm_class() === nm || w.get_title() === nm); });
         if (hit) { names.set(ws, nm); dedicated.set(hit.meta_window, { ws: ws, name: nm }); }
     }
 }
@@ -91,21 +81,18 @@ function _flush() {
 
 function _pushNames() {
     const arr = [], n = global.screen.get_n_workspaces();
-    for (let i = 0; i < n; i++)
-        arr.push(_name(global.screen.get_workspace_by_index(i)) || baseNames[i] || '');
+    for (let i = 0; i < n; i++) arr.push(_name(global.screen.get_workspace_by_index(i)) || baseNames[i] || '');
     gsettings.set_strv('workspace-names', arr);
 }
 
 function _name(ws) {
-    for (const rec of dedicated.values())
-        if (rec.ws === ws) return rec.name;
+    for (const rec of dedicated.values()) if (rec.ws === ws) return rec.name;
     return null;
 }
 
 function _track(w) {
     if (conns.has(w) || w.get_window_type() !== Meta.WindowType.NORMAL) return;
-    conns.set(w, ['size-changed', 'position-changed', 'workspace-changed'].map(
-        sig => w.connect(sig, () => _sched())));
+    conns.set(w, ['size-changed', 'position-changed', 'workspace-changed'].map(sig => w.connect(sig, () => _sched())));
     conns.get(w).push(w.connect('unmanaged', () => {
         conns.delete(w); _unpend(w);
         const rec = dedicated.get(w);
@@ -125,42 +112,31 @@ function _isFull(w) {
     if (typeof w.is_fullscreen === 'function' && w.is_fullscreen()) return true;
     const m = global.screen.get_monitor_geometry(w.get_monitor());
     const r = _geom(w);
-    return r.x <= m.x && r.y <= m.y &&
-           r.x + r.width >= m.x + m.width && r.y + r.height >= m.y + m.height;
+    return r.x <= m.x && r.y <= m.y && r.x + r.width >= m.x + m.width && r.y + r.height >= m.y + m.height;
 }
 
-function _matches(w, patterns) {
+function _matches(w, patterns) { // substring match on wm_class, exact match on title
     if (!patterns.length) return false;
     const cls = (w.get_wm_class() || '').toLowerCase();
     const title = (w.get_title() || '').toLowerCase();
-    // substring match on wm_class, exact match on window title
     return patterns.some(p => cls.indexOf(p) !== -1 || title === p);
 }
 
-function _blacklisted(w) {
-    return _matches(w, blPatterns);
-}
+function _blacklisted(w) { return _matches(w, blPatterns); }
 
-// invader: a whitelisted non-fullscreen window allowed to sit on an
-// exclusive workspace alongside the fullscreen window
-function _invader(w) {
-    return _matches(w, wlPatterns);
-}
+function _invader(w) { return _matches(w, wlPatterns); } // allowed on an exclusive workspace
 
 function _regular(avoid) {
     const n = global.screen.get_n_workspaces();
     for (let i = n - 1; i >= 0; i--) {
-        const ws = global.screen.get_workspace_by_index(i);
-        if (ws !== avoid && !_name(ws)) return ws;
+        const ws = global.screen.get_workspace_by_index(i); if (ws !== avoid && !_name(ws)) return ws;
     }
     return global.screen.append_new_workspace(false, global.get_current_time());
 }
 
 function _dropWs(ws, later) {
-    if (later) // removing instantly after a window dies can crash Muffin
-        return void GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => { _dropWs(ws); return false; });
-    if (global.screen.get_n_workspaces() > 1)
-        global.screen.remove_workspace(ws, global.get_current_time());
+    if (later) return void GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => { _dropWs(ws); return false; }); // instant removal can crash Muffin
+    if (global.screen.get_n_workspaces() > 1) global.screen.remove_workspace(ws, global.get_current_time());
     names.delete(ws);
 }
 
@@ -171,10 +147,7 @@ function _claim(w) {
     const stored = gsettings.get_strv('workspace-names'); // FIX 2: reuse an existing workspace
     let ws = null;
     const n = global.screen.get_n_workspaces();
-    for (let i = 0; i < n && !ws; i++) {
-        const cand = global.screen.get_workspace_by_index(i);
-        if ((_name(cand) || stored[i]) === name) ws = cand;
-    }
+    for (let i = 0; i < n && !ws; i++) { const cand = global.screen.get_workspace_by_index(i); if ((_name(cand) || stored[i]) === name) ws = cand; }
     if (!ws) { ws = global.screen.append_new_workspace(false, global.get_current_time()); names.set(ws, name); }
     dedicated.set(w, { ws: ws, name: name });
     _pushNames();
@@ -188,8 +161,7 @@ function _release(w) {
     const rec = dedicated.get(w);
     dedicated.delete(w);
     if (!rec) return;
-    if (w.get_workspace() === rec.ws && !w.is_on_all_workspaces())
-        w.change_workspace(_regular(rec.ws));
+    if (w.get_workspace() === rec.ws && !w.is_on_all_workspaces()) w.change_workspace(_regular(rec.ws));
     _dropWs(rec.ws);
 }
 
