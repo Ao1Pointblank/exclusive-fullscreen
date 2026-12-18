@@ -15,6 +15,12 @@ Requirements
   - Cinnamon Desktop Environment (Linux Mint, Debian, Fedora, etc.)
   - No special setup (just install into ``~/.local/share/cinnamon/extensions/exclusive-fullscreen@pointblank`` and toggle on)
 
+Installation
+```
+git clone https://github.com/Ao1Pointblank/exclusive-fullscreen.git \
+    ~/.local/share/cinnamon/extensions/exclusive-fullscreen@pointblank
+```
+
 Credits to [mttbernardini/fullscreen-to-workspace](https://github.com/mttbernardini/fullscreen-to-workspace) for inspiration, and Proton's Lumo AI for writing all the js.
 
 
