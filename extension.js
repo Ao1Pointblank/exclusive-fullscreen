@@ -4,12 +4,14 @@ const GLib = imports.gi.GLib;
 const Settings = imports.ui.settings;
 
 let dedicated, names, conns, ids, gsettings, baseNames, scheduled, pend;
-let settings, sobj, blPatterns = [];
+let settings, sobj, blPatterns = [], wlPatterns = [];
 
 function init(metadata) {
     sobj = {};
     settings = new Settings.ExtensionSettings(sobj, metadata.uuid);
     settings.bindProperty(Settings.BindingDirection.IN, 'blacklist-patterns', 'patterns',
+                          _parsePatterns, null);
+    settings.bindProperty(Settings.BindingDirection.IN, 'whitelist-patterns', 'wl',
                           _parsePatterns, null);
     _parsePatterns();
 }
@@ -40,10 +42,12 @@ function disable() {
 }
 
 function _parsePatterns() {
-    blPatterns = (sobj.patterns || '').toLowerCase()
+    const parse = txt => (txt || '').toLowerCase()
         .split('\n').map(s => s.trim())
         .filter(s => s && s[0] !== '#');
-    if (gsettings) _sched();   // re-evaluate open windows when the list changes
+    blPatterns = parse(sobj.patterns);
+    wlPatterns = parse(sobj.wl);
+    if (gsettings) _sched();   // re-evaluate open windows when either list changes
 }
 
 function _restore(actors) { // FIX 1: rebuild dedicated map from names after a restart
@@ -80,7 +84,7 @@ function _flush() {
         const w = a.meta_window;
         if (dedicated.has(w)) continue;
         if (conns.has(w) && _isFull(w) && !_blacklisted(w)) _pend(w, 'claim');
-        else { const ws = w.get_workspace(); if (ws && names.has(ws)) _evict(ws, null); }
+        else if (!_invader(w)) { const ws = w.get_workspace(); if (ws && names.has(ws)) _evict(ws, null); }
     }
     _pushNames();
 }
@@ -125,12 +129,22 @@ function _isFull(w) {
            r.x + r.width >= m.x + m.width && r.y + r.height >= m.y + m.height;
 }
 
-function _blacklisted(w) {
-    if (!blPatterns.length) return false;
+function _matches(w, patterns) {
+    if (!patterns.length) return false;
     const cls = (w.get_wm_class() || '').toLowerCase();
     const title = (w.get_title() || '').toLowerCase();
     // substring match on wm_class, exact match on window title
-    return blPatterns.some(p => cls.indexOf(p) !== -1 || title === p);
+    return patterns.some(p => cls.indexOf(p) !== -1 || title === p);
+}
+
+function _blacklisted(w) {
+    return _matches(w, blPatterns);
+}
+
+// invader: a whitelisted non-fullscreen window allowed to sit on an
+// exclusive workspace alongside the fullscreen window
+function _invader(w) {
+    return _matches(w, wlPatterns);
 }
 
 function _regular(avoid) {
@@ -186,7 +200,7 @@ function _evict(ws, keep) {
         if (w === keep || w.is_on_all_workspaces()) return;
         const rec = dedicated.get(w);
         if (rec) { if (w.get_workspace() !== rec.ws) w.change_workspace(rec.ws); }
-        else if (w.get_workspace() === ws) w.change_workspace(dst);
+        else if (!_invader(w) && w.get_workspace() === ws) w.change_workspace(dst);
     });
 }
 

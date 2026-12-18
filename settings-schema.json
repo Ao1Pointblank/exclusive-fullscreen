@@ -5,8 +5,19 @@
     },
     "blacklist-patterns": {
         "type": "textview",
-        "description": "One pattern per line: WMClass or Title",
-        "tooltip": "Lines starting with # are ignored",
+        "description": "Fullscreen windows matching these patterns will not be moved to their own exclusive workspace and may share one with existing floating windows.",
+        "tooltip": "One pattern per line: WMClass or Title. Lines starting with # are ignored.",
+        "height": 150,
+        "default": ""
+    },
+    "wl-header": {
+        "type": "header",
+        "description": "Invader whitelist"
+    },
+    "whitelist-patterns": {
+        "type": "textview",
+        "description": "Non-fullscreen windows matching these patterns are allowed to sit on a fullscreen window's exclusive workspace without being evicted.",
+        "tooltip": "One pattern per line: WMClass or Title. Lines starting with # are ignored.",
         "height": 150,
         "default": ""
     }
